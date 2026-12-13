@@ -1,31 +1,364 @@
 import { initialCategories } from './crime-data.js';
-import { adminEmail, authReady, cloudEnabled, isAdminSignedIn, loadRules, saveRules, signInAdmin, signOutAdmin, subscribeAuth } from './rules-store.js';
+import {
+  adminEmail,
+  authReady,
+  cloudEnabled,
+  isAdminSignedIn,
+  loadRules,
+  saveRules,
+  signInAdmin,
+  signOutAdmin,
+  subscribeAuth,
+} from './rules-store.js';
 
-    let loadError = '';
-    let categories;
-    try {
-      categories = await loadRules(initialCategories);
-    } catch (error) {
-      loadError = error.message;
-      categories = JSON.parse(JSON.stringify(initialCategories));
+let loadError = '';
+let categories;
+
+try {
+  categories = await loadRules(initialCategories);
+} catch (error) {
+  loadError = error.message;
+  categories = JSON.parse(JSON.stringify(initialCategories));
+}
+
+const selected = new Set();
+const fmt = (number) => new Intl.NumberFormat('pt-BR').format(number);
+const root = document.querySelector('#categories');
+let editing = null;
+
+const persist = () => saveRules(categories);
+const val = (id) => document.getElementById(id).value.trim();
+
+function fillCategoryFilters() {
+  const filter = document.querySelector('#categoryFilter');
+  const formCategory = document.querySelector('#crimeCategory');
+  const chosen = filter.value;
+
+  filter.replaceChildren(new Option('Todas as categorias', ''));
+  formCategory.replaceChildren();
+  categories.forEach((category, index) => {
+    filter.add(new Option(category.name, category.name));
+    formCategory.add(new Option(category.name, String(index)));
+  });
+  filter.value = categories.some((category) => category.name === chosen) ? chosen : '';
+}
+
+function render() {
+  fillCategoryFilters();
+  root.replaceChildren();
+  document.querySelector('#addCrime').classList.toggle('hidden', !isAdminSignedIn());
+
+  const query = document.querySelector('#search').value.trim().toLocaleLowerCase('pt-BR');
+  const onlyCategory = document.querySelector('#categoryFilter').value;
+
+  for (const category of categories) {
+    if (onlyCategory && category.name !== onlyCategory) continue;
+
+    const crimes = category.crimes.filter((crime) =>
+      (crime[0] + ' ' + crime[1]).toLocaleLowerCase('pt-BR').includes(query),
+    );
+    if (!crimes.length) continue;
+
+    const section = document.createElement('section');
+    section.className = 'category';
+    const title = document.createElement('h3');
+    title.textContent = category.name;
+    section.append(title);
+
+    for (const crime of crimes) {
+      const [name, description, months, fine, nonBailable] = crime;
+      const entry = document.createElement('div');
+      entry.className = 'crime-entry';
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'crime' + (selected.has(name) ? ' selected' : '');
+      button.setAttribute('aria-pressed', selected.has(name));
+
+      const info = document.createElement('span');
+      const crimeName = document.createElement('span');
+      const crimeDescription = document.createElement('span');
+      const values = document.createElement('span');
+      const monthsLabel = document.createElement('span');
+      const fineLabel = document.createElement('small');
+
+      crimeName.className = 'crime-name';
+      crimeName.textContent = name;
+      crimeDescription.className = 'crime-desc';
+      crimeDescription.textContent = description;
+      info.append(crimeName, crimeDescription);
+
+      if (nonBailable) {
+        const badge = document.createElement('span');
+        badge.className = 'bail-badge';
+        badge.textContent = 'INAFIANÇÁVEL';
+        info.append(badge);
+      }
+
+      values.className = 'crime-values';
+      monthsLabel.textContent = `${months} meses`;
+      fineLabel.textContent = `R$ ${fmt(fine)}`;
+      values.append(monthsLabel, fineLabel);
+      button.append(info, values);
+      button.addEventListener('click', () => {
+        selected.has(name) ? selected.delete(name) : selected.add(name);
+        render();
+        calculate();
+      });
+      entry.append(button);
+
+      if (isAdminSignedIn()) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'edit-crime';
+        edit.textContent = 'Editar';
+        edit.setAttribute('aria-label', `Editar ${name}`);
+        edit.addEventListener('click', () => openEditor(category, crime));
+        entry.append(edit);
+      }
+
+      section.append(entry);
     }
-    const selected=new Set(),fmt=n=>new Intl.NumberFormat('pt-BR').format(n),root=document.querySelector('#categories');let editing=null;
-    const persist = () => saveRules(categories);
-    function fillCategoryFilters(){const filter=document.querySelector('#categoryFilter'),formCat=document.querySelector('#crimeCategory'),chosen=filter.value;filter.replaceChildren(new Option('Todas as categorias',''));formCat.replaceChildren();categories.forEach((cat,i)=>{filter.add(new Option(cat.name,cat.name));formCat.add(new Option(cat.name,String(i)))});filter.value=categories.some(c=>c.name===chosen)?chosen:''}
-    function render(){fillCategoryFilters();root.replaceChildren();document.querySelector('#addCrime').classList.toggle('hidden',!isAdminSignedIn());const q=document.querySelector('#search').value.trim().toLocaleLowerCase('pt-BR'),only=document.querySelector('#categoryFilter').value;for(const cat of categories){if(only&&cat.name!==only)continue;const crimes=cat.crimes.filter(c=>(c[0]+' '+c[1]).toLocaleLowerCase('pt-BR').includes(q));if(!crimes.length)continue;const section=document.createElement('section');section.className='category';const title=document.createElement('h3');title.textContent=cat.name;section.append(title);for(const crime of crimes){const [name,desc,months,fine]=crime,entry=document.createElement('div');entry.className='crime-entry';const b=document.createElement('button');b.type='button';b.className='crime'+(selected.has(name)?' selected':'');b.setAttribute('aria-pressed',selected.has(name));const info=document.createElement('span'),nm=document.createElement('span'),ds=document.createElement('span'),val=document.createElement('span'),mo=document.createElement('span'),fi=document.createElement('small');nm.className='crime-name';nm.textContent=name;ds.className='crime-desc';ds.textContent=desc;info.append(nm,ds);val.className='crime-values';mo.textContent=`${months} meses`;fi.textContent=`R$ ${fmt(fine)}`;val.append(mo,fi);b.append(info,val);b.addEventListener('click',()=>{selected.has(name)?selected.delete(name):selected.add(name);render();calculate()});entry.append(b);if(isAdminSignedIn()){const edit=document.createElement('button');edit.type='button';edit.className='edit-crime';edit.textContent='Editar';edit.setAttribute('aria-label',`Editar ${name}`);edit.addEventListener('click',()=>openEditor(cat,crime));entry.append(edit)}section.append(entry)}root.append(section)}}
-    function totals(){let months=0,fine=0;for(const cat of categories)for(const c of cat.crimes)if(selected.has(c[0])){months+=Number(c[2]);fine+=Number(c[3])}const reduction=Number(document.querySelector('#reduction').value)/100;return{months:Math.floor(months*(1-reduction)),fine:Math.floor(fine*(1-reduction)),reduction:reduction*100}}
-    const val=id=>document.getElementById(id).value.trim();
-    function calculate(){const t=totals(),list=document.querySelector('#selectedList'),rows=document.querySelector('#selectedRows');document.querySelector('#totalMonths').textContent=t.months;document.querySelector('#totalFine').textContent=`R$ ${fmt(t.fine)}`;document.querySelector('#crimeCount').textContent=selected.size;document.querySelector('#selectedCount').textContent=selected.size;rows.replaceChildren();list.classList.toggle('hidden',selected.size===0);let index=0;for(const cat of categories)for(const c of cat.crimes)if(selected.has(c[0])){const row=document.createElement('div'),label=document.createElement('span'),remove=document.createElement('button');row.className='selected-row';label.textContent=`${++index}. ${c[0]} — ${c[2]} meses · R$ ${fmt(c[3])}`;remove.type='button';remove.className='remove';remove.setAttribute('aria-label',`Remover ${c[0]}`);remove.textContent='×';remove.addEventListener('click',()=>{selected.delete(c[0]);render();calculate()});row.append(label,remove);rows.append(row)}
-      document.querySelector('#receiptMonths').textContent=t.months;document.querySelector('#receiptFine').textContent=`R$ ${fmt(t.fine)}`;document.querySelector('#receiptReduction').textContent=`${t.reduction}%`;const details=[];if(val('suspectName')||val('suspectId'))details.push(`SUSPEITO: ${val('suspectName')||'—'}${val('suspectId')?' · ID '+val('suspectId'):''}`);if(val('officerName')||val('officerId'))details.push(`POLICIAL: ${val('officerName')||'—'}${val('officerId')?' · ID '+val('officerId'):''}`);details.push('', 'INFRAÇÕES:');let n=0;for(const cat of categories)for(const c of cat.crimes)if(selected.has(c[0]))details.push(`${++n}. ${c[0]} — ${c[2]} meses · R$ ${fmt(c[3])}`);if(!n)details.push('Nenhuma infração selecionada.');if(val('occurrenceNotes'))details.push('','OBSERVAÇÕES:',val('occurrenceNotes'));document.querySelector('#receiptDetails').textContent=details.join('\n')}
-    function result(){const t=totals();return `REGISTRO DE OCORRÊNCIA\nPENALIDADE: ${t.months} meses de prisão · R$ ${fmt(t.fine)} de multa\nRedução: ${t.reduction}%\n\n${document.querySelector('#receiptDetails').textContent}`}
-    async function copyText(text){try{await navigator.clipboard.writeText(text)}catch{const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}}
-    function openEditor(category,crime){editing=crime?{category,crime}:null;document.querySelector('#dialogTitle').textContent=crime?'Editar infração':'Adicionar infração';if(crime){document.querySelector('#crimeCategory').value=String(categories.indexOf(category));document.querySelector('#crimeName').value=crime[0];document.querySelector('#crimeDescription').value=crime[1];document.querySelector('#crimeMonths').value=crime[2];document.querySelector('#crimeFine').value=crime[3]}else{document.querySelector('#crimeForm').reset()}document.querySelector('#crimeDialog').showModal()}
-    document.querySelector('#crimeForm').addEventListener('submit',async e=>{e.preventDefault();const category=categories[Number(document.querySelector('#crimeCategory').value)],name=val('crimeName'),crime=[name,val('crimeDescription'),Number(val('crimeMonths')),Number(val('crimeFine'))];if(!category||!name)return;if(category.crimes.some(c=>c[0]===name&&(!editing||c!==editing.crime))){alert('Já existe uma infração com esse nome nesta categoria.');return}if(editing){const oldName=editing.crime[0],idx=editing.category.crimes.indexOf(editing.crime);editing.category.crimes.splice(idx,1);if(oldName!==name&&selected.has(oldName)){selected.delete(oldName);selected.add(name)}}category.crimes.push(crime);try{await persist();document.querySelector('#crimeDialog').close();render();calculate()}catch(error){alert(`Não foi possível salvar as regras: ${error.message}`)}});
-    document.querySelector('#search').addEventListener('input',render);document.querySelector('#categoryFilter').addEventListener('change',render);document.querySelector('#reduction').addEventListener('change',calculate);document.querySelector('#addCrime').addEventListener('click',()=>openEditor());document.querySelector('#cancelCrime').addEventListener('click',()=>document.querySelector('#crimeDialog').close());document.querySelector('#print').addEventListener('click',()=>window.print());document.querySelector('#suspectId').closest('.panel').querySelectorAll('input,textarea').forEach(input=>input.addEventListener('input',calculate));document.querySelector('#copy').addEventListener('click',async()=>{await copyText(result());const b=document.querySelector('#copy');b.textContent='Copiado!';setTimeout(()=>b.textContent='Copiar resultado',1800)});document.querySelector('#share').addEventListener('click',async()=>{await copyText(result());window.open('https://discord.gg/6PnUk7AW6g','_blank','noopener');const b=document.querySelector('#share');b.textContent='Copiado para colar no Discord';setTimeout(()=>b.textContent='Compartilhar no Discord',2500)});document.querySelector('#clear').addEventListener('click',()=>{selected.clear();['suspectId','suspectName','officerId','officerName','occurrenceNotes'].forEach(id=>document.getElementById(id).value='');document.querySelector('#reduction').value='0';document.querySelector('#search').value='';document.querySelector('#categoryFilter').value='';render();calculate()});
-    const status=document.querySelector('#storeStatus'),loginButton=document.querySelector('#adminLogin'),logoutButton=document.querySelector('#adminLogout');
-    loginButton.classList.toggle('hidden',!cloudEnabled);logoutButton.classList.add('hidden');
-    status.textContent=loadError?`Firebase indisponível: ${loadError}`:cloudEnabled?'Carregando tabela compartilhada…':'Modo de preparação: as regras ainda não estão conectadas ao Firebase.';
-    loginButton.addEventListener('click',async()=>{try{await signInAdmin()}catch(error){alert(error.message)}});logoutButton.addEventListener('click',()=>signOutAdmin());
-    subscribeAuth(({isAdmin})=>{loginButton.classList.toggle('hidden',!cloudEnabled||isAdmin);logoutButton.classList.toggle('hidden',!cloudEnabled||!isAdmin);status.textContent=loadError?`Firebase indisponível: ${loadError}`:cloudEnabled?`Regras compartilhadas ativas${isAdmin?` · edição liberada para ${adminEmail}`:''}.`:'Modo de preparação: as regras ainda não estão conectadas ao Firebase.';render()});
-    await authReady;render();calculate();
-  
+    root.append(section);
+  }
+}
+
+function totals() {
+  let months = 0;
+  let fine = 0;
+  let hasNonBailableCrime = false;
+
+  for (const category of categories) {
+    for (const crime of category.crimes) {
+      if (!selected.has(crime[0])) continue;
+      months += Number(crime[2]);
+      fine += Number(crime[3]);
+      hasNonBailableCrime ||= Boolean(crime[4]);
+    }
+  }
+
+  const reduction = Number(document.querySelector('#reduction').value) / 100;
+  return {
+    months: Math.floor(months * (1 - reduction)),
+    fine: Math.floor(fine * (1 - reduction)),
+    reduction: reduction * 100,
+    hasNonBailableCrime,
+  };
+}
+
+function bailStatusText(result) {
+  if (!selected.size) return '—';
+  return result.hasNonBailableCrime ? 'INAFIANÇÁVEL' : 'Fiança permitida';
+}
+
+function calculate() {
+  const result = totals();
+  const list = document.querySelector('#selectedList');
+  const rows = document.querySelector('#selectedRows');
+
+  document.querySelector('#totalMonths').textContent = result.months;
+  document.querySelector('#totalFine').textContent = `R$ ${fmt(result.fine)}`;
+  document.querySelector('#totalBail').textContent = bailStatusText(result);
+  document.querySelector('#crimeCount').textContent = selected.size;
+  document.querySelector('#selectedCount').textContent = selected.size;
+  rows.replaceChildren();
+  list.classList.toggle('hidden', selected.size === 0);
+
+  let index = 0;
+  for (const category of categories) {
+    for (const crime of category.crimes) {
+      if (!selected.has(crime[0])) continue;
+
+      const row = document.createElement('div');
+      const label = document.createElement('span');
+      const remove = document.createElement('button');
+      row.className = 'selected-row';
+      label.textContent = `${++index}. ${crime[0]} — ${crime[2]} meses · R$ ${fmt(crime[3])}${crime[4] ? ' · INAFIANÇÁVEL' : ''}`;
+      remove.type = 'button';
+      remove.className = 'remove';
+      remove.setAttribute('aria-label', `Remover ${crime[0]}`);
+      remove.textContent = '×';
+      remove.addEventListener('click', () => {
+        selected.delete(crime[0]);
+        render();
+        calculate();
+      });
+      row.append(label, remove);
+      rows.append(row);
+    }
+  }
+
+  document.querySelector('#receiptMonths').textContent = result.months;
+  document.querySelector('#receiptFine').textContent = `R$ ${fmt(result.fine)}`;
+  document.querySelector('#receiptReduction').textContent = `${result.reduction}%`;
+  document.querySelector('#receiptBail').textContent = bailStatusText(result);
+
+  const details = [];
+  if (val('suspectName') || val('suspectId')) {
+    details.push(`SUSPEITO: ${val('suspectName') || '—'}${val('suspectId') ? ' · ID ' + val('suspectId') : ''}`);
+  }
+  if (val('officerName') || val('officerId')) {
+    details.push(`POLICIAL: ${val('officerName') || '—'}${val('officerId') ? ' · ID ' + val('officerId') : ''}`);
+  }
+  details.push('', 'INFRAÇÕES:');
+
+  let count = 0;
+  for (const category of categories) {
+    for (const crime of category.crimes) {
+      if (selected.has(crime[0])) {
+        details.push(`${++count}. ${crime[0]} — ${crime[2]} meses · R$ ${fmt(crime[3])}${crime[4] ? ' · INAFIANÇÁVEL' : ''}`);
+      }
+    }
+  }
+  if (!count) details.push('Nenhuma infração selecionada.');
+  if (result.hasNonBailableCrime) {
+    details.push('', 'FIANÇA: VEDADA — não é permitida liberação mediante pagamento.');
+  }
+  if (val('occurrenceNotes')) details.push('', 'OBSERVAÇÕES:', val('occurrenceNotes'));
+  document.querySelector('#receiptDetails').textContent = details.join('\n');
+}
+
+function resultText() {
+  const result = totals();
+  return `REGISTRO DE OCORRÊNCIA\nPENALIDADE: ${result.months} meses de prisão · R$ ${fmt(result.fine)} de multa\nRedução: ${result.reduction}%\nFiança: ${bailStatusText(result)}\n\n${document.querySelector('#receiptDetails').textContent}`;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.append(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    textarea.remove();
+  }
+}
+
+function openEditor(category, crime) {
+  editing = crime ? { category, crime } : null;
+  document.querySelector('#dialogTitle').textContent = crime ? 'Editar infração' : 'Adicionar infração';
+
+  if (crime) {
+    document.querySelector('#crimeCategory').value = String(categories.indexOf(category));
+    document.querySelector('#crimeName').value = crime[0];
+    document.querySelector('#crimeDescription').value = crime[1];
+    document.querySelector('#crimeMonths').value = crime[2];
+    document.querySelector('#crimeFine').value = crime[3];
+    document.querySelector('#crimeNonBailable').checked = Boolean(crime[4]);
+  } else {
+    document.querySelector('#crimeForm').reset();
+  }
+  document.querySelector('#crimeDialog').showModal();
+}
+
+document.querySelector('#crimeForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const category = categories[Number(document.querySelector('#crimeCategory').value)];
+  const name = val('crimeName');
+  const crime = [
+    name,
+    val('crimeDescription'),
+    Number(val('crimeMonths')),
+    Number(val('crimeFine')),
+    document.querySelector('#crimeNonBailable').checked,
+  ];
+
+  if (!category || !name) return;
+  if (category.crimes.some((item) => item[0] === name && (!editing || item !== editing.crime))) {
+    alert('Já existe uma infração com esse nome nesta categoria.');
+    return;
+  }
+
+  if (editing) {
+    const oldName = editing.crime[0];
+    const index = editing.category.crimes.indexOf(editing.crime);
+    editing.category.crimes.splice(index, 1);
+    if (oldName !== name && selected.has(oldName)) {
+      selected.delete(oldName);
+      selected.add(name);
+    }
+  }
+  category.crimes.push(crime);
+
+  try {
+    await persist();
+    document.querySelector('#crimeDialog').close();
+    render();
+    calculate();
+  } catch (error) {
+    alert(`Não foi possível salvar as regras: ${error.message}`);
+  }
+});
+
+document.querySelector('#search').addEventListener('input', render);
+document.querySelector('#categoryFilter').addEventListener('change', render);
+document.querySelector('#reduction').addEventListener('change', calculate);
+document.querySelector('#addCrime').addEventListener('click', () => openEditor());
+document.querySelector('#cancelCrime').addEventListener('click', () => document.querySelector('#crimeDialog').close());
+document.querySelector('#print').addEventListener('click', () => window.print());
+document.querySelector('#suspectId').closest('.panel').querySelectorAll('input,textarea').forEach((input) => {
+  input.addEventListener('input', calculate);
+});
+document.querySelector('#copy').addEventListener('click', async () => {
+  await copyText(resultText());
+  const button = document.querySelector('#copy');
+  button.textContent = 'Copiado!';
+  setTimeout(() => button.textContent = 'Copiar resultado', 1800);
+});
+document.querySelector('#share').addEventListener('click', async () => {
+  await copyText(resultText());
+  window.open('https://discord.gg/6PnUk7AW6g', '_blank', 'noopener');
+  const button = document.querySelector('#share');
+  button.textContent = 'Copiado para colar no Discord';
+  setTimeout(() => button.textContent = 'Compartilhar no Discord', 2500);
+});
+document.querySelector('#clear').addEventListener('click', () => {
+  selected.clear();
+  ['suspectId', 'suspectName', 'officerId', 'officerName', 'occurrenceNotes'].forEach((id) => {
+    document.getElementById(id).value = '';
+  });
+  document.querySelector('#reduction').value = '0';
+  document.querySelector('#search').value = '';
+  document.querySelector('#categoryFilter').value = '';
+  render();
+  calculate();
+});
+
+const status = document.querySelector('#storeStatus');
+const loginButton = document.querySelector('#adminLogin');
+const logoutButton = document.querySelector('#adminLogout');
+loginButton.classList.toggle('hidden', !cloudEnabled);
+logoutButton.classList.add('hidden');
+status.textContent = loadError
+  ? `Firebase indisponível: ${loadError}`
+  : cloudEnabled
+    ? 'Carregando tabela compartilhada…'
+    : 'Modo de preparação: as regras ainda não estão conectadas ao Firebase.';
+
+loginButton.addEventListener('click', async () => {
+  try {
+    await signInAdmin();
+  } catch (error) {
+    alert(error.message);
+  }
+});
+logoutButton.addEventListener('click', () => signOutAdmin());
+
+subscribeAuth(({ isAdmin }) => {
+  loginButton.classList.toggle('hidden', !cloudEnabled || isAdmin);
+  logoutButton.classList.toggle('hidden', !cloudEnabled || !isAdmin);
+  status.textContent = loadError
+    ? `Firebase indisponível: ${loadError}`
+    : cloudEnabled
+      ? `Regras compartilhadas ativas${isAdmin ? ` · edição liberada para ${adminEmail}` : ''}.`
+      : 'Modo de preparação: as regras ainda não estão conectadas ao Firebase.';
+  render();
+});
+
+await authReady;
+render();
+calculate();
