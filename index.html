@@ -13,11 +13,12 @@
     
     
     .store-status{color:var(--muted);font-size:.84rem;margin:0 0 12px}.links #adminLogin,.links #adminLogout{white-space:nowrap}
+    @media(max-width:700px){.top{height:auto;min-height:68px}.top .wrap{min-height:68px;height:auto;padding-top:9px;padding-bottom:9px;flex-wrap:wrap}.top .links{width:100%;justify-content:center;flex-wrap:wrap}.top .links .btn{padding:8px 10px}}
     @media print{body{background:#fff!important;color:#111!important}.top,main>section:not(#calculator),footer,.section-title,.panel,.crime-toolbar,.categories{display:none!important}body *{visibility:hidden!important}#calculator,#calculator .wrap,#printReceipt,#printReceipt *{visibility:visible!important}#printReceipt{display:block!important;position:absolute;inset:0 auto auto 0;width:100%;margin:0;padding:24px;border:0;box-shadow:none;border-radius:0;background:#fff;color:#111}.receipt-details{color:#222}.receipt-results strong{color:#111}@page{margin:14mm}}
   </style>
 </head>
 <body>
-  <header class="top"><div class="wrap"><a class="brand" href="#home"><img src="assets/bpm-emblem.png" alt="Brasão Batalhão de Polícia Militar"><span>Calculadora Penal</span></a><nav><a href="#home">Início</a><a href="#calculator">Calculadora</a><a href="#about">Sobre</a></nav><div class="links"><a class="btn blue" href="https://discord.gg/6PnUk7AW6g" target="_blank" rel="noopener">Discord</a><button class="btn" id="adminLogin" type="button">Entrar como responsável</button><button class="btn hidden" id="adminLogout" type="button">Sair da edição</button></div></div></header>
+  <header class="top"><div class="wrap"><a class="brand" href="#home"><img src="assets/bpm-emblem.png" alt="Brasão Batalhão de Polícia Militar"><span>Calculadora Penal</span></a><nav><a href="#home">Início</a><a href="#calculator">Calculadora</a><a href="#about">Sobre</a></nav><div class="links"><a class="btn blue" href="https://discord.gg/6PnUk7AW6g" target="_blank" rel="noopener">Discord</a><button class="btn" id="adminLogin" type="button">Entrar como responsável</button><button class="btn" id="adminLogout" type="button">Sair e usar modo normal</button></div></div></header>
   <main>
     <section class="hero" id="home"><div class="wrap"><h1>Calculadora Penal</h1><p>Calcule penas e multas com rapidez. Selecione as infrações, aplique a redução cabível e copie o resultado para o seu registro.</p><div class="hero-actions"><a class="btn red" href="#calculator">Abrir calculadora</a><a class="btn" href="https://discord.gg/6PnUk7AW6g" target="_blank" rel="noopener">Entrar no Discord</a></div></div></section>
     <section class="section" id="calculator"><div class="wrap"><div class="section-title"><h2>Calculadora Penal</h2><p>Selecione os crimes para calcular a penalidade total.</p></div>
