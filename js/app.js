@@ -389,6 +389,18 @@ loginButton.addEventListener('click', async () => {
   }
 });
 logoutButton.addEventListener('click', () => signOutAdmin());
+document.querySelector('#editorLogout').addEventListener('click', async () => {
+  const button = document.querySelector('#editorLogout');
+  button.disabled = true;
+  try {
+    await signOutAdmin();
+    document.querySelector('#crimeDialog').close();
+  } catch (error) {
+    alert(`Não foi possível sair da conta responsável: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 subscribeAuth(({ isAdmin }) => {
   loginButton.classList.toggle('hidden', !cloudEnabled || isAdmin);
