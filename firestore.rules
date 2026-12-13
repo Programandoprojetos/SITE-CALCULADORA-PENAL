@@ -5,7 +5,7 @@ service cloud.firestore {
       allow read: if true;
       allow write: if request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'SUBSTITUA_PELO_EMAIL_ADMIN';
+        && request.auth.token.email == 'luishenrique3489@gmail.com';
     }
   }
 }
