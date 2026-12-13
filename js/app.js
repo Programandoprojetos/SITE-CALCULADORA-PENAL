@@ -66,7 +66,7 @@ function render() {
     section.append(title);
 
     for (const crime of crimes) {
-      const [name, description, months, fine, nonBailable] = crime;
+      const [name, description, months, fine, nonBailable, bail] = crime;
       const entry = document.createElement('div');
       entry.className = 'crime-entry';
 
@@ -81,6 +81,7 @@ function render() {
       const values = document.createElement('span');
       const monthsLabel = document.createElement('span');
       const fineLabel = document.createElement('small');
+      const bailLabel = document.createElement('small');
 
       crimeName.className = 'crime-name';
       crimeName.textContent = name;
@@ -98,7 +99,13 @@ function render() {
       values.className = 'crime-values';
       monthsLabel.textContent = `${months} meses`;
       fineLabel.textContent = `R$ ${fmt(fine)}`;
-      values.append(monthsLabel, fineLabel);
+      bailLabel.className = 'bail-value';
+      bailLabel.textContent = nonBailable
+        ? 'Fiança vedada'
+        : bailAmountConfigured(crime)
+          ? `Fiança: R$ ${fmt(bail)}`
+          : 'Fiança não cadastrada';
+      values.append(monthsLabel, fineLabel, bailLabel);
       button.append(info, values);
       button.addEventListener('click', () => {
         selected.has(name) ? selected.delete(name) : selected.add(name);
@@ -126,14 +133,22 @@ function render() {
 function totals() {
   let months = 0;
   let fine = 0;
+  let bail = 0;
   let hasNonBailableCrime = false;
+  let hasMissingBailAmount = false;
 
   for (const category of categories) {
     for (const crime of category.crimes) {
       if (!selected.has(crime[0])) continue;
       months += Number(crime[2]);
       fine += Number(crime[3]);
-      hasNonBailableCrime ||= Boolean(crime[4]);
+      if (crime[4]) {
+        hasNonBailableCrime = true;
+      } else if (bailAmountConfigured(crime)) {
+        bail += Number(crime[5]);
+      } else {
+        hasMissingBailAmount = true;
+      }
     }
   }
 
@@ -141,14 +156,29 @@ function totals() {
   return {
     months: Math.floor(months * (1 - reduction)),
     fine: Math.floor(fine * (1 - reduction)),
+    bail,
     reduction: reduction * 100,
     hasNonBailableCrime,
+    hasMissingBailAmount,
   };
+}
+
+function bailAmountConfigured(crime) {
+  return crime[5] !== undefined && crime[5] !== null && crime[5] !== ''
+    && Number.isFinite(Number(crime[5])) && Number(crime[5]) >= 0;
 }
 
 function bailStatusText(result) {
   if (!selected.size) return '—';
-  return result.hasNonBailableCrime ? 'INAFIANÇÁVEL' : 'Fiança permitida';
+  if (result.hasNonBailableCrime) return 'INAFIANÇÁVEL';
+  if (result.hasMissingBailAmount) return 'NÃO CADASTRADA';
+  return `R$ ${fmt(result.bail)}`;
+}
+
+function bailCrimeText(crime) {
+  if (crime[4]) return 'FIANÇA VEDADA';
+  if (!bailAmountConfigured(crime)) return 'FIANÇA NÃO CADASTRADA';
+  return `FIANÇA: R$ ${fmt(crime[5])}`;
 }
 
 function calculate() {
@@ -173,7 +203,7 @@ function calculate() {
       const label = document.createElement('span');
       const remove = document.createElement('button');
       row.className = 'selected-row';
-      label.textContent = `${++index}. ${crime[0]} — ${crime[2]} meses · R$ ${fmt(crime[3])}${crime[4] ? ' · INAFIANÇÁVEL' : ''}`;
+      label.textContent = `${++index}. ${crime[0]} — ${crime[2]} meses · Multa R$ ${fmt(crime[3])} · ${bailCrimeText(crime)}`;
       remove.type = 'button';
       remove.className = 'remove';
       remove.setAttribute('aria-label', `Remover ${crime[0]}`);
@@ -206,13 +236,19 @@ function calculate() {
   for (const category of categories) {
     for (const crime of category.crimes) {
       if (selected.has(crime[0])) {
-        details.push(`${++count}. ${crime[0]} — ${crime[2]} meses · R$ ${fmt(crime[3])}${crime[4] ? ' · INAFIANÇÁVEL' : ''}`);
+        details.push(`${++count}. ${crime[0]} — ${crime[2]} meses · Multa R$ ${fmt(crime[3])} · ${bailCrimeText(crime)}`);
       }
     }
   }
   if (!count) details.push('Nenhuma infração selecionada.');
-  if (result.hasNonBailableCrime) {
-    details.push('', 'FIANÇA: VEDADA — não é permitida liberação mediante pagamento.');
+  if (selected.size) {
+    if (result.hasNonBailableCrime) {
+      details.push('', 'FIANÇA TOTAL: VEDADA — há infração inafiançável na ocorrência.');
+    } else if (result.hasMissingBailAmount) {
+      details.push('', 'FIANÇA TOTAL: VALOR NÃO CADASTRADO — revise a tabela antes de usar.');
+    } else {
+      details.push('', `FIANÇA TOTAL: R$ ${fmt(result.bail)} — valor separado da multa.`);
+    }
   }
   if (val('occurrenceNotes')) details.push('', 'OBSERVAÇÕES:', val('occurrenceNotes'));
   document.querySelector('#receiptDetails').textContent = details.join('\n');
@@ -220,7 +256,7 @@ function calculate() {
 
 function resultText() {
   const result = totals();
-  return `REGISTRO DE OCORRÊNCIA\nPENALIDADE: ${result.months} meses de prisão · R$ ${fmt(result.fine)} de multa\nRedução: ${result.reduction}%\nFiança: ${bailStatusText(result)}\n\n${document.querySelector('#receiptDetails').textContent}`;
+  return `REGISTRO DE OCORRÊNCIA\nPENALIDADE: ${result.months} meses de prisão · R$ ${fmt(result.fine)} de multa\nFiança: ${bailStatusText(result)}\nRedução da pena: ${result.reduction}%\n\n${document.querySelector('#receiptDetails').textContent}`;
 }
 
 async function copyText(text) {
@@ -248,10 +284,12 @@ function openEditor(category, crime) {
     document.querySelector('#crimeDescription').value = crime[1];
     document.querySelector('#crimeMonths').value = crime[2];
     document.querySelector('#crimeFine').value = crime[3];
+    document.querySelector('#crimeBail').value = bailAmountConfigured(crime) ? crime[5] : '';
     document.querySelector('#crimeNonBailable').checked = Boolean(crime[4]);
   } else {
     document.querySelector('#crimeForm').reset();
   }
+  document.querySelector('#crimeBail').disabled = document.querySelector('#crimeNonBailable').checked;
   document.querySelector('#crimeDialog').showModal();
 }
 
@@ -265,6 +303,7 @@ document.querySelector('#crimeForm').addEventListener('submit', async (event) =>
     Number(val('crimeMonths')),
     Number(val('crimeFine')),
     document.querySelector('#crimeNonBailable').checked,
+    document.querySelector('#crimeBail').value === '' ? null : Number(val('crimeBail')),
   ];
 
   if (!category || !name) return;
@@ -298,6 +337,9 @@ document.querySelector('#search').addEventListener('input', render);
 document.querySelector('#categoryFilter').addEventListener('change', render);
 document.querySelector('#reduction').addEventListener('change', calculate);
 document.querySelector('#addCrime').addEventListener('click', () => openEditor());
+document.querySelector('#crimeNonBailable').addEventListener('change', (event) => {
+  document.querySelector('#crimeBail').disabled = event.target.checked;
+});
 document.querySelector('#cancelCrime').addEventListener('click', () => document.querySelector('#crimeDialog').close());
 document.querySelector('#print').addEventListener('click', () => window.print());
 document.querySelector('#suspectId').closest('.panel').querySelectorAll('input,textarea').forEach((input) => {
